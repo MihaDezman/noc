@@ -44,7 +44,7 @@ final class FwLog
         if ($noc === '') return $s . "# varnostna analiza: noc_ip ni nastavljen v config.php\n\n";
         $sel = self::wanSel($d);
         $wan = self::q((string)$d['wan_iface']);
-        $s .= "\n# --- varnostna analiza: zapisi pozarnega zidu -> NOC (syslog UDP $port), omejeni na 20/min na izvorni naslov\n"
+        $s .= "\n# --- varnostna analiza: zapisi pozarnega zidu -> NOC (syslog UDP $port), samo na naslov routerja, 6/min na izvorni naslov in skupaj 30/min\n"
             . "# (ime akcije za belezenje sme vsebovati samo crke in stevilke)\n"
             . ":do {\n"
             . "    :onerror e in={\n"
@@ -54,7 +54,9 @@ final class FwLog
             . "    # zapisi pozarnega zidu ne polnijo lokalnega loga routerja\n"
             . "    :foreach r in=[/system logging find] do={ :if ([:tostr [/system logging get \$r topics]] = \"info;!fetch\") do={ /system logging set \$r topics=info,!fetch,!firewall } }\n";
         if ($sel !== '') {
-            $add = "/ip firewall filter add chain=input $sel connection-state=new action=log log-prefix=\"noc-in\" dst-limit=20/1m,40,src-address/5m comment=\"noc-log: zavrnjeno z interneta\"";
+            // dst-address-type=local: brez broadcastov (MNDP 255.255.255.255 ipd.); dst-limit na izvor + skupna meja na router – skenerji z
+            // tisoči izvornih naslovov sicer napolnijo fw.log na strežniku (stotine MB na dan), za analizo pa zadošča vzorec
+            $add = "/ip firewall filter add chain=input $sel dst-address-type=local connection-state=new action=log log-prefix=\"noc-in\" dst-limit=6/1m,12,src-address/10m limit=30/1m,60:packet comment=\"noc-log: zavrnjeno z interneta\"";
             $s .= "    # belezenje tik pred prvim splosnim drop/reject v input (= poskusi z interneta, ki jih router zavrne)\n"
                 . "    :local nocTgt \"\"\n"
                 . "    :local nocFound false\n"
@@ -78,8 +80,8 @@ final class FwLog
             . "    :local nocBl [/ip firewall raw find where comment~\"^noc-filter: varnostna\"]\n"
             . "    :if ([:len \$nocBl] > 0) do={\n"
             . "        :onerror e in={\n"
-            . "            /ip firewall raw add chain=prerouting src-address-list=noc-filter-drop action=log log-prefix=\"noc-bl-in\" dst-limit=10/1m,20,src-address/5m comment=\"noc-log: varnostna lista (vhod)\" place-before=(\$nocBl->0)\n"
-            . "            /ip firewall raw add chain=prerouting dst-address-list=noc-filter-drop action=log log-prefix=\"noc-bl-out\" dst-limit=10/1m,20,src-address/5m comment=\"noc-log: varnostna lista (izhod)\" place-before=(\$nocBl->0)\n"
+            . "            /ip firewall raw add chain=prerouting src-address-list=noc-filter-drop action=log log-prefix=\"noc-bl-in\" dst-limit=10/1m,20,src-address/5m limit=30/1m,60:packet comment=\"noc-log: varnostna lista (vhod)\" place-before=(\$nocBl->0)\n"
+            . "            /ip firewall raw add chain=prerouting dst-address-list=noc-filter-drop action=log log-prefix=\"noc-bl-out\" dst-limit=10/1m,20,src-address/5m limit=30/1m,60:packet comment=\"noc-log: varnostna lista (izhod)\" place-before=(\$nocBl->0)\n"
             . "        } do={ :log warning (\"noc: belezenje varnostne liste ni dodano - \" . \$e) }\n"
             . "    }\n"
             . "} on-error={ :log warning \"noc: varnostna analiza ni nastavljena\" }\n\n";   // zunanji :do lovi vse ostalo

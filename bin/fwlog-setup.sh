@@ -45,9 +45,8 @@ ROTNEW=$(mktemp)
 cat > "$ROTNEW" <<EOF
 # NOC – zapisi požarnega zidu (generira bin/fwlog-setup.sh)
 $DIR/fw.log {
-    daily
-    rotate 7
-    maxsize 200M
+    size 100M
+    rotate 3
     missingok
     notifempty
     compress
@@ -58,6 +57,12 @@ $DIR/fw.log {
 EOF
 cmp -s "$ROTNEW" "$ROT" || { install -m 644 "$ROTNEW" "$ROT"; echo "logrotate: $ROT"; }
 rm -f "$ROTNEW"
+# velikost preveri vsako uro (sistemski logrotate teče samo enkrat na dan – do takrat bi fw.log zrasel čez 100M)
+HOURLY=/etc/cron.hourly/noc-fw-log
+HNEW=$(mktemp)
+printf '#!/bin/sh\n# NOC – rotacija zapisov požarnega zidu po velikosti (generira bin/fwlog-setup.sh)\n[ -x /usr/sbin/logrotate ] && /usr/sbin/logrotate %s\n' "$ROT" > "$HNEW"
+cmp -s "$HNEW" "$HOURLY" || { install -m 755 "$HNEW" "$HOURLY"; echo "logrotate: vsako uro ($HOURLY)"; }
+rm -f "$HNEW"
 
 if cmp -s "$NEW" "$CONF"; then rm -f "$NEW"; echo "rsyslog: nespremenjeno"; exit 0; fi
 OLD=""; [ -f "$CONF" ] && { OLD=$(mktemp); cp "$CONF" "$OLD"; }

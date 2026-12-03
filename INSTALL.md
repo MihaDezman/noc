@@ -155,9 +155,9 @@ Routerji s skripto pred v1.9 se morajo enkrat posodobiti ročno.
 ## Varnostna analiza (logi požarnega zidu + odhodni promet)
 
 Naprava → **Zaščita** → Varnostna analiza → **Vklopi** (ali Alarmi in obvestila → Varnostna analiza → **Vklopi pri vseh**).
-Router s samodejno posodobitvijo dobi: pravilo za beleženje pred končnim drop v input (`noc-log`, 20 zapisov/min na izvorni naslov),
+Router s samodejno posodobitvijo dobi: pravilo za beleženje pred končnim drop v input (`noc-log`, samo na naslov routerja, 6 zapisov/min na izvorni naslov in skupaj največ 30/min na router),
 beleženje zadetkov varnostne liste (če je vklopljena zaščita z IP listami) in pošiljanje tem `firewall` na NOC (syslog UDP 5514).
-Na strežniku `bin/update.sh` sam pokliče `bin/fwlog-setup.sh` (rsyslog -> `/var/log/noc-fw/fw.log`, logrotate 7 dni),
+Na strežniku `bin/update.sh` sam pokliče `bin/fwlog-setup.sh` (rsyslog -> `/var/log/noc-fw/fw.log`, logrotate po velikosti 100 MB, preverjanje vsako uro, 3 kosi),
 `bin/ufw-sync.sh` odpre UDP 5514 samo za IP-je routerjev, `cron/minute.php` zapise povzame in vsakih 5 min analizira.
 Odhodni promet (skeniranje interneta, SMTP mimo strežnika, varnostna lista) se analizira iz traffic-flow (cron/flows.php).
 Rezultati: zavihek **Varnost** pri napravi. Hramba: povzetki 5 min 7 dni, dnevni 400 dni.
